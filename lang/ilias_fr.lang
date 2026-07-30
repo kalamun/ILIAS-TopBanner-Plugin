@@ -1,0 +1,15 @@
+//
+// Copyright (c) 2026 Roberto Pasini <rp@kalamun.net>
+// GPLv3, see LICENSE
+//
+// @author Roberto Pasini <rp@kalamun.net>
+//
+<!-- language file start -->
+tab_title#:#Bannière
+alignment#:#Alignement
+align_left#:#Gauche
+align_center#:#Centre
+align_right#:#Droite
+logo#:#Logo
+image#:#Image
+config_info#:#Le plugin Top Banner ajoute un onglet "Bannière" aux cours, groupes, catégories et dossiers, permettant aux éditeurs de configurer un titre, un alignement, un logo et trois images, affichés au-dessus du contenu de l'objet.

@@ -1,0 +1,15 @@
+//
+// Copyright (c) 2026 Roberto Pasini <rp@kalamun.net>
+// GPLv3, see LICENSE
+//
+// @author Roberto Pasini <rp@kalamun.net>
+//
+<!-- language file start -->
+tab_title#:#Top Banner
+alignment#:#Alignment
+align_left#:#Left
+align_center#:#Center
+align_right#:#Right
+logo#:#Logo
+image#:#Image
+config_info#:#The Top Banner plugin adds a "Top Banner" tab to courses, groups, categories and folders, where editors can configure a title, alignment, a logo and three images, displayed above the object's content.
