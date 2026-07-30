@@ -296,8 +296,14 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
 
     protected function renderBanner(int $ref_id, int $obj_id) : string
     {
+        $dci_skin = ilStyleDefinition::getCurrentSkin() === 'dci';
+        $is_editing_page = !$dci_skin && $_GET['cmd'] === "edit";
+        if ($is_editing_page) {
+            return "";
+        }
+
         $data = ilTopBannerData::load($obj_id);
-//var_dump($data, $ref_id); die();
+
         if (!ilTopBannerData::hasContent($data)) {
             return "";
         }
@@ -327,7 +333,6 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
 
         $uid = "xtb-" . $obj_id;
         $relative_dir = $this->getPluginObject()->getRelativeDirectory();
-        $dci_skin = ilStyleDefinition::getCurrentSkin() === 'dci';
 
         ob_start();
         ?>
@@ -339,9 +344,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
                 <img src="<?= $urls["logo"]; ?>" class="logo" title="<?= $title; ?>" />
                 <?php
             }
-            ?>
 
-            <?php
             if (count($images) > 0) {
                 ?>
                 <div class="carousel">
@@ -368,7 +371,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
             ?>
         </div>
         <?php
-        if (count($images) > 1) {
+        if ($dci_skin && count($images) > 1) {
             ?>
             <script>
             document.addEventListener( 'DOMContentLoaded', function() {

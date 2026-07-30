@@ -23,6 +23,18 @@
     width: 100%;
     transform: none;
     left: 0;
+    margin: 0;
+    background-color: #444;
+
+    &::after {
+        content:'';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1000;
+    }
 }
 
 .dci-cover.align-left {
@@ -51,6 +63,7 @@
 }
 .dci-cover .carousel .splide :is(.splide__track, .splide__list) {
     height: 100%;
+    margin: 0;
 }
 .dci-cover .carousel .splide li[role="presentation"] button {
     padding: 0;
