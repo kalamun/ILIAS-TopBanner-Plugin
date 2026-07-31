@@ -13,6 +13,15 @@
  */
 class ilTopBannerSettingsGUI
 {
+    /**
+     * Query parameter selecting which language's content (title, alignment,
+     * logo, images) this form is showing/editing. Distinct from ILIAS's own
+     * user-interface language, which is left untouched: the UI keeps being
+     * rendered in the viewing admin's own language regardless of which
+     * banner language they picked here.
+     */
+    protected const LANG_PARAM = "xtb_lang";
+
     protected ilCtrlInterface $ctrl;
     protected ilLanguage $lng;
     protected ilGlobalTemplateInterface $tpl;
@@ -21,6 +30,7 @@ class ilTopBannerSettingsGUI
 
     protected int $ref_id;
     protected int $obj_id;
+    protected string $content_lang;
 
     public function __construct()
     {
@@ -34,6 +44,15 @@ class ilTopBannerSettingsGUI
 
         $this->ref_id = (int) ($_GET["ref_id"] ?? 0);
         $this->obj_id = $this->ref_id > 0 ? (int) ilObject::_lookupObjId($this->ref_id) : 0;
+
+        // $_REQUEST, not $_GET: the language dropdown reloads the page as a
+        // GET, but the save button POSTs to a form action URL that was built
+        // before a language was ever picked (see initForm()'s hidden
+        // LANG_PARAM field, which is what carries the selection on submit).
+        $requested_lang = (string) ($_REQUEST[self::LANG_PARAM] ?? "");
+        $this->content_lang = in_array($requested_lang, $this->lng->getInstalledLanguages(), true)
+            ? $requested_lang
+            : $this->lng->getLangKey();
     }
 
     public function executeCommand() : void
@@ -86,10 +105,61 @@ class ilTopBannerSettingsGUI
 
         $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "ref_id", $this->ref_id);
         $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "key", $key);
+        $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", self::LANG_PARAM, $this->content_lang);
         $input->setImage($this->ctrl->getLinkTargetByClass(
             ["ilUIPluginRouterGUI", "ilTopBannerSettingsGUI"],
             "downloadFile"
         ));
+    }
+
+    /**
+     * Returns $uri with its LANG_PARAM query parameter set to $lang, all
+     * other query parameters left untouched.
+     */
+    protected function withLangParam(string $uri, string $lang) : string
+    {
+        $parts = parse_url($uri);
+        $path = $parts["path"] ?? "/ilias.php";
+
+        $query = [];
+        if (!empty($parts["query"])) {
+            parse_str($parts["query"], $query);
+        }
+        $query[self::LANG_PARAM] = $lang;
+
+        return $path . "?" . http_build_query($query);
+    }
+
+    /**
+     * Dropdown letting the editor pick which language's content this form
+     * shows/edits. Selecting an option reloads the current page with that
+     * language's LANG_PARAM, so the reload is a plain GET the "template_show"
+     * hook (or the standalone showForm()) re-renders from, no JS state needed
+     * beyond the navigation itself.
+     */
+    protected function renderLanguageSwitcher() : string
+    {
+        $languages = $this->lng->getInstalledLanguages();
+        sort($languages);
+
+        $current_uri = (string) ($_SERVER["REQUEST_URI"] ?? "/ilias.php");
+
+        $options = "";
+        foreach ($languages as $code) {
+            $url = htmlspecialchars($this->withLangParam($current_uri, $code), ENT_QUOTES, "UTF-8");
+            $label = htmlspecialchars($this->lng->txt("meta_l_" . $code), ENT_QUOTES, "UTF-8");
+            $selected = $code === $this->content_lang ? ' selected="selected"' : '';
+            $options .= '<option value="' . $url . '"' . $selected . '>' . $label . '</option>';
+        }
+
+        $label = htmlspecialchars($this->plugin->txt("editing_language"), ENT_QUOTES, "UTF-8");
+
+        return '<div class="xtb-lang-switch" style="margin-bottom:1em;">'
+            . '<label for="xtb_lang_select">' . $label . '</label> '
+            . '<select id="xtb_lang_select" name="xtb_lang_select" onchange="window.location.href=this.value;">'
+            . $options
+            . '</select>'
+            . '</div>';
     }
 
     protected function initForm(?string $return_url = null, ?string $form_action = null) : ilPropertyFormGUI
@@ -111,7 +181,7 @@ class ilTopBannerSettingsGUI
         $alignment->setRequired(false);
         $form->addItem($alignment);
 
-        $data = ilTopBannerData::load($this->obj_id);
+        $data = ilTopBannerData::load($this->obj_id, $this->content_lang);
 
         $logo = new ilImageFileInputGUI($this->plugin->txt("logo"), "logo");
         $logo->setALlowDeletion(true);
@@ -127,9 +197,13 @@ class ilTopBannerSettingsGUI
             $form->addItem($image);
         }
 
+        $hidden_lang = new ilHiddenInputGUI(self::LANG_PARAM);
+        $hidden_lang->setValue($this->content_lang);
+        $form->addItem($hidden_lang);
+
         if ($return_url !== null) {
             $hidden = new ilHiddenInputGUI("xtb_return_url");
-            $hidden->setValue($return_url);
+            $hidden->setValue($this->withLangParam($return_url, $this->content_lang));
             $form->addItem($hidden);
         }
 
@@ -139,7 +213,6 @@ class ilTopBannerSettingsGUI
         $form->addCommandButton("save", $this->lng->txt("save"));
         $form->addCommandButton("cancel", $this->lng->txt("cancel"));
         $form->setTitle($this->plugin->txt("tab_title"));
-        $form->setDescription($this->plugin->txt("editing_language") . ": " . $this->lng->txt("meta_l_" . ilTopBannerData::currentLang()));
         $form->setFormAction($form_action ?? $this->ctrl->getFormAction($this));
 
         return $form;
@@ -160,13 +233,13 @@ class ilTopBannerSettingsGUI
         if ($this->ref_id <= 0 || $this->obj_id <= 0) {
             return "";
         }
-        return $this->initForm($return_url, $form_action)->getHTML();
+        return $this->renderLanguageSwitcher() . $this->initForm($return_url, $form_action)->getHTML();
     }
 
     protected function showForm() : void
     {
         $form = $this->initForm();
-        $this->renderContent($form->getHTML());
+        $this->renderContent($this->renderLanguageSwitcher() . $form->getHTML());
     }
 
     protected function save() : void
@@ -175,11 +248,11 @@ class ilTopBannerSettingsGUI
 
         if (!$form->checkInput()) {
             $form->setValuesByPost();
-            $this->renderContent($form->getHTML());
+            $this->renderContent($this->renderLanguageSwitcher() . $form->getHTML());
             return;
         }
 
-        $data = ilTopBannerData::load($this->obj_id);
+        $data = ilTopBannerData::load($this->obj_id, $this->content_lang);
         $data["title"] = $form->getInput("title");
         $data["alignment"] = $form->getInput("alignment");
 
@@ -208,7 +281,7 @@ class ilTopBannerSettingsGUI
             }
         }
 
-        ilTopBannerData::save($this->obj_id, $data);
+        ilTopBannerData::save($this->obj_id, $data, $this->content_lang);
 
         $this->tpl->setOnScreenMessage("success", $this->lng->txt("msg_obj_modified"), true);
 
@@ -218,6 +291,7 @@ class ilTopBannerSettingsGUI
             exit;
         }
 
+        $this->ctrl->setParameter($this, self::LANG_PARAM, $this->content_lang);
         $this->ctrl->redirect($this, "showForm");
     }
 
@@ -238,7 +312,7 @@ class ilTopBannerSettingsGUI
             throw new ilException($this->lng->txt("permission_denied"));
         }
 
-        $data = ilTopBannerData::load($this->obj_id);
+        $data = ilTopBannerData::load($this->obj_id, $this->content_lang);
         $file_id = (int) ($data[$key] ?? 0);
         if ($file_id <= 0) {
             throw new ilException("File not found.");
