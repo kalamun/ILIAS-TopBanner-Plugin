@@ -7,11 +7,13 @@
  */
 
 /**
- * Persistence for the Top Banner settings of a repository object
+ * Persistence for the Top Banner settings of a repository object. Every
+ * field (title, alignment, logo, images) is stored per language, in
+ * xtopbanner_lang, keyed by (obj_id, lang).
  */
 class ilTopBannerData
 {
-    protected const TABLE = "xtopbanner_data";
+    protected const TABLE = "xtopbanner_lang";
 
     public const FILE_FIELDS = ["logo", "image_1", "image_2", "image_3"];
 
@@ -28,50 +30,66 @@ class ilTopBannerData
         "ilobjfoldergui" => "fold",
     ];
 
-    public static function load(int $obj_id) : array
+    /**
+     * The language whose content is loaded/saved when no explicit language
+     * is given: the one the current request is being rendered in.
+     */
+    public static function currentLang() : string
+    {
+        global $DIC;
+        return $DIC->language()->getLangKey();
+    }
+
+    public static function load(int $obj_id, ?string $lang = null) : array
     {
         global $DIC;
         $db = $DIC->database();
+        $lang = $lang ?? self::currentLang();
 
-        $res = $db->queryF(
-            "SELECT * FROM " . self::TABLE . " WHERE obj_id = %s",
-            ["integer"],
-            [$obj_id]
-        );
-        $row = $db->fetchAssoc($res);
-
-        if ($row) {
-            return $row;
-        }
-
-        return [
+        $data = [
             "obj_id" => $obj_id,
-            "title" => "",
+            "lang" => $lang,
             "alignment" => "left",
+            "title" => "",
             "logo" => null,
             "image_1" => null,
             "image_2" => null,
             "image_3" => null,
         ];
+
+        $res = $db->queryF(
+            "SELECT * FROM " . self::TABLE . " WHERE obj_id = %s AND lang = %s",
+            ["integer", "text"],
+            [$obj_id, $lang]
+        );
+        $row = $db->fetchAssoc($res);
+        if ($row) {
+            $data = array_merge($data, $row);
+            if ($row["alignment"] === null) {
+                $data["alignment"] = "left";
+            }
+        }
+
+        return $data;
     }
 
-    public static function save(int $obj_id, array $data) : void
+    public static function save(int $obj_id, array $data, ?string $lang = null) : void
     {
         global $DIC;
         $db = $DIC->database();
+        $lang = $lang ?? self::currentLang();
 
         $values = [
             "title" => ["text", (string) ($data["title"] ?? "")],
             "alignment" => ["text", (string) ($data["alignment"] ?? "left")],
         ];
-
         foreach (self::FILE_FIELDS as $key) {
             $values[$key] = ["integer", empty($data[$key]) ? null : (int) $data[$key]];
         }
 
         $db->replace(
             self::TABLE,
-            ["obj_id" => ["integer", $obj_id]],
+            ["obj_id" => ["integer", $obj_id], "lang" => ["text", $lang]],
             $values
         );
     }

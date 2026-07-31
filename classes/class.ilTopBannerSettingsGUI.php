@@ -139,6 +139,7 @@ class ilTopBannerSettingsGUI
         $form->addCommandButton("save", $this->lng->txt("save"));
         $form->addCommandButton("cancel", $this->lng->txt("cancel"));
         $form->setTitle($this->plugin->txt("tab_title"));
+        $form->setDescription($this->plugin->txt("editing_language") . ": " . $this->lng->txt("meta_l_" . ilTopBannerData::currentLang()));
         $form->setFormAction($form_action ?? $this->ctrl->getFormAction($this));
 
         return $form;

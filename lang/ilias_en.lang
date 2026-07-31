@@ -12,4 +12,5 @@ align_center#:#Center
 align_right#:#Right
 logo#:#Logo
 image#:#Image
-config_info#:#The Top Banner plugin adds a "Top Banner" tab to courses, groups, categories and folders, where editors can configure a title, alignment, a logo and three images, displayed above the object's content.
+editing_language#:#Editing language
+config_info#:#The Top Banner plugin adds a "Top Banner" tab to courses, groups, categories and folders, where editors can configure a title, alignment, a logo and three images, displayed above the object's content. All of these are stored per language.
