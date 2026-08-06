@@ -8,7 +8,7 @@
 
 /**
  * Top Banner UI Hook
- * - Adds a "Top Banner" sub-tab under the "Settings" tab of container
+ * - Adds a "Top Banner" sub-tab under the "Content" tab of container
  *   objects (course, group, category, folder) for users with write access.
  * - Renders the configured banner above the object's content list.
  */
@@ -16,7 +16,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
 {
     protected const CONTAINER_TPL_ID = "components/ILIAS/Container/tpl.container_page.html";
 
-    protected const SETTINGS_TAB_ID = "settings";
+    protected const CONTENT_TAB_ID = "view_content";
 
     /**
      * Marker query parameter that toggles the embedded Top Banner form on
@@ -39,10 +39,23 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
         $this->access = $DIC->access();
     }
 
+    /**
+     * Resolved from the object's actual type at $_GET["ref_id"], not from
+     * ilCtrl's "current cmd class": on the Content tab, ILIAS renders several
+     * sub-blocks (e.g. a consultation-hours calendar block) as part of the
+     * page, and each one changes ilCtrl's cmd class as a side effect of its
+     * own rendering, leaving it pointing at whichever block rendered last
+     * rather than at the container's own GUI class.
+     */
     protected function getContainerType() : ?string
     {
-        $cmd_class = strtolower((string) $this->ctrl->getCmdClass());
-        return ilTopBannerData::CONTAINER_GUI_CLASSES[$cmd_class] ?? null;
+        $ref_id = (int) ($_GET["ref_id"] ?? 0);
+        if ($ref_id <= 0) {
+            return null;
+        }
+
+        $type = ilObject::_lookupType($ref_id, true);
+        return in_array($type, ilTopBannerData::CONTAINER_GUI_CLASSES, true) ? $type : null;
     }
 
     /**
@@ -82,8 +95,8 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
             return;
         }
 
-        // Only add our sub-tab while the "Settings" tab is the active top-level tab
-        if ($tabs->getActiveTab() !== self::SETTINGS_TAB_ID) {
+        // Only add our sub-tab while the "Content" tab is the active top-level tab
+        if ($tabs->getActiveTab() !== self::CONTENT_TAB_ID) {
             return;
         }
 
@@ -91,6 +104,11 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
         if ($ref_id <= 0 || !$this->access->checkAccess("write", "", $ref_id)) {
             return;
         }
+
+        // Unlike "Settings", the "Content" tab has no other sub-tabs of its own,
+        // and ilTabsGUI hides the whole sub-tab bar unless it has more than one
+        // entry, so without this our lone sub-tab would never be rendered.
+        $tabs->setForcePresentationOfSingleTab(true);
 
         $tabs->addSubTab("topbanner", $this->getPluginObject()->txt("tab_title"), $this->buildUrl(true));
 
@@ -297,8 +315,8 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
     protected function renderBanner(int $ref_id, int $obj_id) : string
     {
         $dci_skin = ilStyleDefinition::getCurrentSkin() === 'dci';
-        $is_editing_page = !$dci_skin && $_GET['cmd'] === "edit";
-        $is_managing_page = !$dci_skin && $_GET['cmdClass'] !== "ilObjCourseGUI";
+        $is_editing_page = !$dci_skin && strtolower($_GET['cmd']) === "edit";
+        $is_managing_page = !$dci_skin && strtolower($_GET['cmdClass']) !== "ilobjcoursegui";
         if ($is_editing_page || $is_managing_page) {
             return "";
         }
