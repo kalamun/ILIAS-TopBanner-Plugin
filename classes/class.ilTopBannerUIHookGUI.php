@@ -298,7 +298,8 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
     {
         $dci_skin = ilStyleDefinition::getCurrentSkin() === 'dci';
         $is_editing_page = !$dci_skin && $_GET['cmd'] === "edit";
-        if ($is_editing_page) {
+        $is_managing_page = !$dci_skin && $_GET['cmdClass'] !== "ilObjCourseGUI";
+        if ($is_editing_page || $is_managing_page) {
             return "";
         }
 

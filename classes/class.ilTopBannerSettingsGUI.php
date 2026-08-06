@@ -278,6 +278,15 @@ class ilTopBannerSettingsGUI
                 }
 
                 $data[$key] = $fileObj->getId();
+                continue;
+            }
+
+            $old_file_id = $data[$key] ?? null;
+            $input = $form->getItemByPostVar($key);
+            if (!empty($old_file_id) && $input instanceof ilFileInputGUI && $input->getDeletionFlag()) {
+                $fileObj = new ilObjFile((int) $old_file_id, false);
+                $fileObj->delete();
+                $data[$key] = null;
             }
         }
 
