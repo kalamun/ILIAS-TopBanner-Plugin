@@ -60,12 +60,14 @@
 }
 .dci-cover .carousel .splide {
     height: 100%;
-}
-.dci-cover .carousel .splide :is(.splide__track, .splide__list) {
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    visibility: visible;
+
+    :is(.splide__track, .splide__list) {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
 }
 .dci-cover .carousel .splide li[role="presentation"] button {
     padding: 0;
