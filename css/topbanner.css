@@ -68,6 +68,10 @@
         padding: 0;
         list-style: none;
     }
+
+    .splide__splide {
+        width: 100%;
+    }
 }
 .dci-cover .carousel .splide li[role="presentation"] button {
     padding: 0;
