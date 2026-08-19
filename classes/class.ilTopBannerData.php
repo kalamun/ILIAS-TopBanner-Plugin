@@ -28,6 +28,7 @@ class ilTopBannerData
         "ilobjgroupgui" => "grp",
         "ilobjcategorygui" => "cat",
         "ilobjfoldergui" => "fold",
+        "ilobjrootfoldergui" => "root",
     ];
 
     /**

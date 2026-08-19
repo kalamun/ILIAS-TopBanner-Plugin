@@ -9,7 +9,8 @@
 /**
  * Top Banner UI Hook
  * - Adds a "Top Banner" sub-tab under the "Content" tab of container
- *   objects (course, group, category, folder) for users with write access.
+ *   objects (course, group, category, folder, repository root) for users
+ *   with write access.
  * - Renders the configured banner above the object's content list.
  */
 class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
