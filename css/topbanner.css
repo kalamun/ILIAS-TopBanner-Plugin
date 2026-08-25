@@ -12,7 +12,7 @@
     color: var(--color-white);
     text-shadow: 0 0 1em var(--color-black);
 }
-#il_center_col > .dci-cover {
+body.is_page #il_center_col > .dci-cover {
   /* in a content page, remove the top margin */
   margin-top: -3rem;
 }
