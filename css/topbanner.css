@@ -12,6 +12,10 @@
     color: var(--color-white);
     text-shadow: 0 0 1em var(--color-black);
 }
+#il_center_col > .dci-cover {
+  /* in a content page, remove the top margin */
+  margin-top: -3rem;
+}
 .dci-course-cover {
     grid-column-end: 3;
     grid-column-start: 1;
