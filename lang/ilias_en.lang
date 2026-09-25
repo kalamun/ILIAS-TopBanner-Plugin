@@ -14,3 +14,12 @@ logo#:#Logo
 image#:#Image
 editing_language#:#Editing language
 config_info#:#The Top Banner plugin adds a "Top Banner" tab to courses, groups, categories and folders, where editors can configure a title, alignment, a logo and three images, displayed above the object's content. All of these are stored per language.
+transfer_title#:#Transfer to another installation
+transfer_info#:#ILIAS's own export does not include the Top Banner. To move the banners of this object and of all the containers below it to another ILIAS installation, download them here along with the regular ILIAS export. After importing that export into the other installation, upload this file on the imported object.
+transfer_export_button#:#Export banners
+transfer_import#:#Import banners
+transfer_file#:#Top Banner export file
+transfer_import_info#:#A zip file created by "Export banners". Banners are restored on this object and on the containers below it that were imported from the same export. For each language in the file, the current title, alignment and images are replaced.
+transfer_import_button#:#Import
+transfer_imported#:#%s banner(s) imported.
+transfer_skipped#:#%s banner(s) skipped: no matching object was found below this one.

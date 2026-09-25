@@ -72,7 +72,7 @@ class ilTopBannerSettingsGUI
             throw new ilException($this->lng->txt("permission_denied"));
         }
 
-        if (in_array($cmd, ["showForm", "save", "cancel"], true)) {
+        if (in_array($cmd, ["showForm", "save", "cancel", "exportBanners", "importBanners"], true)) {
             $this->$cmd();
             return;
         }
@@ -233,13 +233,138 @@ class ilTopBannerSettingsGUI
         if ($this->ref_id <= 0 || $this->obj_id <= 0) {
             return "";
         }
-        return $this->renderLanguageSwitcher() . $this->initForm($return_url, $form_action)->getHTML();
+        return $this->renderLanguageSwitcher()
+            . $this->initForm($return_url, $form_action)->getHTML()
+            . $this->renderTransferSection($return_url);
     }
 
     protected function showForm() : void
     {
         $form = $this->initForm();
-        $this->renderContent($this->renderLanguageSwitcher() . $form->getHTML());
+        $this->renderContent($this->renderLanguageSwitcher() . $form->getHTML() . $this->renderTransferSection());
+    }
+
+    /**
+     * Form uploading a zip made by exportBanners(). Like getFormHTML(), it
+     * can be embedded into another page, so its action is always built with
+     * getLinkTargetByClass() rather than getFormAction($this).
+     */
+    protected function initImportForm(?string $return_url = null) : ilPropertyFormGUI
+    {
+        $form = new ilPropertyFormGUI();
+        $form->setTitle($this->plugin->txt("transfer_import"));
+
+        $file = new ilFileInputGUI($this->plugin->txt("transfer_file"), "xtb_import_file");
+        $file->setSuffixes(["zip"]);
+        $file->setRequired(true);
+        $file->setInfo($this->plugin->txt("transfer_import_info"));
+        $form->addItem($file);
+
+        if ($return_url !== null) {
+            $hidden = new ilHiddenInputGUI("xtb_return_url");
+            $hidden->setValue($this->withLangParam($return_url, $this->content_lang));
+            $form->addItem($hidden);
+        }
+
+        $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "ref_id", $this->ref_id);
+        $form->setFormAction($this->ctrl->getFormActionByClass(
+            ["ilUIPluginRouterGUI", "ilTopBannerSettingsGUI"],
+            "importBanners"
+        ));
+        $form->addCommandButton("importBanners", $this->plugin->txt("transfer_import_button"));
+
+        return $form;
+    }
+
+    /**
+     * Export button and import form, moving the banners of this object and
+     * of all containers below it to another installation (see
+     * ilTopBannerTransfer).
+     */
+    protected function renderTransferSection(?string $return_url = null) : string
+    {
+        global $DIC;
+        $factory = $DIC->ui()->factory();
+        $renderer = $DIC->ui()->renderer();
+
+        $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "ref_id", $this->ref_id);
+        $export_url = $this->ctrl->getLinkTargetByClass(
+            ["ilUIPluginRouterGUI", "ilTopBannerSettingsGUI"],
+            "exportBanners"
+        );
+
+        $title = htmlspecialchars($this->plugin->txt("transfer_title"), ENT_QUOTES, "UTF-8");
+        $info = htmlspecialchars($this->plugin->txt("transfer_info"), ENT_QUOTES, "UTF-8");
+
+        return '<style>.xtb-transfer {
+    margin:2em 0;
+    border-top: 1px solid #ccc;
+    padding: 2em 1em;
+
+    form {
+        background-color: #f0f0f0 !important;
+        div {
+            background: transparent !important;
+        }
+    }
+}</style>' . "\n"
+            . '<div class="xtb-transfer">'
+            . '<h3>' . $title . '</h3>'
+            . '<p>' . $renderer->render(
+                $factory->button()->standard($this->plugin->txt("transfer_export_button"), $export_url)
+            ) . '</p>'
+            . $this->initImportForm($return_url)->getHTML()
+            . '</div>';
+    }
+
+    protected function exportBanners() : void
+    {
+        $zip_path = (new ilTopBannerTransfer())->exportZip($this->ref_id);
+        $download_name = "topbanner_" . ilObject::_lookupType($this->obj_id) . "_" . $this->obj_id . ".zip";
+        ilFileDelivery::deliverFileAttached($zip_path, $download_name, "application/zip", true);
+    }
+
+    protected function importBanners() : void
+    {
+        $return_url = (string) ($_POST["xtb_return_url"] ?? "");
+        $form = $this->initImportForm($return_url !== "" ? $return_url : null);
+        $tmp_name = (string) ($_FILES["xtb_import_file"]["tmp_name"] ?? "");
+
+        if (!$form->checkInput() || $tmp_name === "" || !is_uploaded_file($tmp_name)) {
+            $this->tpl->setOnScreenMessage("failure", $this->lng->txt("form_input_not_valid"), true);
+            $this->redirectBack();
+        }
+
+        try {
+            $result = (new ilTopBannerTransfer())->importZip($tmp_name, $this->ref_id);
+        } catch (ilException $e) {
+            $this->tpl->setOnScreenMessage("failure", $e->getMessage(), true);
+            $this->redirectBack();
+        }
+
+        $message = sprintf($this->plugin->txt("transfer_imported"), $result["imported"]);
+        if ($result["skipped"] > 0) {
+            $message .= " " . sprintf($this->plugin->txt("transfer_skipped"), $result["skipped"]);
+        }
+        $this->tpl->setOnScreenMessage($result["imported"] > 0 ? "success" : "info", $message, true);
+        $this->redirectBack();
+    }
+
+    /**
+     * Redirects to the page the submitted form was embedded in (its
+     * "xtb_return_url" field), or to the standalone form if there is none.
+     */
+    protected function redirectBack() : never
+    {
+        $return_url = (string) ($_POST["xtb_return_url"] ?? "");
+        if ($return_url !== "" && preg_match('#^/ilias\.php\?[A-Za-z0-9_=&%.:+-]*$#', $return_url) === 1) {
+            header("Location: " . $return_url);
+            exit;
+        }
+
+        $this->ctrl->setParameter($this, self::LANG_PARAM, $this->content_lang);
+        $this->ctrl->redirect($this, "showForm");
+        exit;
     }
 
     protected function save() : void
@@ -293,15 +418,7 @@ class ilTopBannerSettingsGUI
         ilTopBannerData::save($this->obj_id, $data, $this->content_lang);
 
         $this->tpl->setOnScreenMessage("success", $this->lng->txt("msg_obj_modified"), true);
-
-        $return_url = (string) ($_POST["xtb_return_url"] ?? "");
-        if ($return_url !== "" && preg_match('#^/ilias\.php\?[A-Za-z0-9_=&%.:+-]*$#', $return_url) === 1) {
-            header("Location: " . $return_url);
-            exit;
-        }
-
-        $this->ctrl->setParameter($this, self::LANG_PARAM, $this->content_lang);
-        $this->ctrl->redirect($this, "showForm");
+        $this->redirectBack();
     }
 
     protected function cancel() : void
