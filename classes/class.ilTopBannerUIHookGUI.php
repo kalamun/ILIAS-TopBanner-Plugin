@@ -255,6 +255,11 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
      * than a full HTML reparse, so everything else in $html (header, tabs,
      * sub-tabs) is passed through byte-for-byte unchanged. Returns null if the
      * element could not be found or its tags could not be balanced.
+     *
+     * The original contents are kept, hidden, after $replacement instead of
+     * being dropped: ILIAS has already queued their onload code (file inputs
+     * of the item list, dropdowns...) in the global template, and that code
+     * throws ("Cannot read properties of null") once its elements are gone.
      */
     protected function spliceContentContainer(string $html, string $replacement) : ?string
     {
@@ -287,19 +292,25 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
             return null;
         }
 
-        return substr($html, 0, $content_start) . $replacement . substr($html, $close_pos);
+        return substr($html, 0, $content_start)
+            . $replacement
+            . '<div class="xtb-original-content" hidden aria-hidden="true">'
+            . substr($html, $content_start, $close_pos - $content_start)
+            . '</div>'
+            . substr($html, $close_pos);
     }
 
     protected function renderEmbeddedForm(int $ref_id) : string
     {
         $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "ref_id", $ref_id);
-        $form_action = $this->ctrl->getLinkTargetByClass(
+        // form action (cmd=post + CSRF rtoken), not a plain "cmd=save" link
+        $form_action = $this->ctrl->getFormActionByClass(
             ["ilUIPluginRouterGUI", "ilTopBannerSettingsGUI"],
             "save"
         );
 
-        $_GET["ref_id"] = $ref_id;
-        $settings_gui = new ilTopBannerSettingsGUI();
+        // ILIAS 11 no longer allows writing to $_GET (OutOfBoundsException in DEVMODE)
+        $settings_gui = new ilTopBannerSettingsGUI($ref_id);
         $form_html = $settings_gui->getFormHTML($form_action, $this->buildUrl(true));
         if ($form_html === "") {
             return "";
@@ -313,11 +324,55 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
             . '</div>';
     }
 
+    /**
+     * Image URL for a banner file. Preferably a signed IRSS delivery URL
+     * (deliver.php, no full ILIAS initialisation, no database write, stable
+     * for about an hour so the browser cache is used). Falls back to the
+     * read-only downloadFile command of ilTopBannerSettingsGUI when the file
+     * is not a real image or no delivery URL can be built.
+     */
+    protected function getImageUrl(int $ref_id, string $key, int $file_id) : string
+    {
+        global $DIC;
+
+        $info = ilTopBannerData::getResourceInfo($file_id);
+        if ($info !== null && in_array($info["mime"], ilTopBannerData::IMAGE_MIME_TYPES, true)) {
+            try {
+                $uri = (string) ($DIC->resourceStorage()->consume()->stream($info["rid"])->getStream()->getMetadata()["uri"] ?? "");
+                if (ilTopBannerData::isAllowedImageFile($uri)) {
+                    $src = $DIC->resourceStorage()->consume()->src($info["rid"])->getSrc(true);
+                    if ($src !== "" && !str_starts_with($src, "data:")) {
+                        return $src;
+                    }
+                }
+            } catch (Throwable $e) {
+                // fall through to downloadFile
+            }
+        }
+
+        $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "ref_id", $ref_id);
+        $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "key", $key);
+        $this->ctrl->setParameterByClass(
+            "ilTopBannerSettingsGUI",
+            "v",
+            $info === null ? "" : ilTopBannerData::getFileTag($file_id, $info)
+        );
+        return $this->ctrl->getLinkTargetByClass(
+            ["ilUIPluginRouterGUI", "ilTopBannerSettingsGUI"],
+            "downloadFile"
+        );
+    }
+
     protected function renderBanner(int $ref_id, int $obj_id) : string
     {
+        // the banner is only shown to users who may read the container
+        if (!$this->access->checkAccess("read", "", $ref_id)) {
+            return "";
+        }
+
         $dci_skin = ilStyleDefinition::getCurrentSkin() === 'dci';
-        $is_editing_page = !$dci_skin && strtolower($_GET['cmd']) === "edit";
-        $is_managing_page = !$dci_skin && strtolower($_GET['cmdClass']) !== "ilobjcoursegui";
+        $is_editing_page = !$dci_skin && strtolower((string) ($_GET['cmd'] ?? '')) === "edit";
+        $is_managing_page = !$dci_skin && strtolower((string) ($_GET['cmdClass'] ?? '')) !== "ilobjcoursegui";
         if ($is_editing_page || $is_managing_page) {
             return "";
         }
@@ -331,12 +386,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
         $urls = [];
         foreach (ilTopBannerData::FILE_FIELDS as $key) {
             if (!empty($data[$key])) {
-                $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "ref_id", $ref_id);
-                $this->ctrl->setParameterByClass("ilTopBannerSettingsGUI", "key", $key);
-                $urls[$key] = $this->ctrl->getLinkTargetByClass(
-                    ["ilUIPluginRouterGUI", "ilTopBannerSettingsGUI"],
-                    "downloadFile"
-                );
+                $urls[$key] = $this->getImageUrl($ref_id, $key, (int) $data[$key]);
             }
         }
 
@@ -361,7 +411,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
             <?php
             if (!empty($urls["logo"])) {
                 ?>
-                <img src="<?= $urls["logo"]; ?>" class="logo" title="<?= $title; ?>" />
+                <img src="<?= htmlspecialchars($urls["logo"], ENT_QUOTES, "UTF-8"); ?>" class="logo" title="<?= $title; ?>" />
                 <?php
             }
 
@@ -376,7 +426,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
                                 if (!empty($src)) {
                                     ?>
                                     <li class="splide__slide">
-                                        <img src="<?= $src; ?>" alt="" />
+                                        <img src="<?= htmlspecialchars($src, ENT_QUOTES, "UTF-8"); ?>" alt="" />
                                     </li>
                                     <?php
                                 }

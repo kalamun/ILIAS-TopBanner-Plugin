@@ -34,7 +34,18 @@ class ilTopBannerTransfer
 
     protected const VERSION = "1";
 
-    protected const IMAGE_SUFFIXES = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
+    protected const IMAGE_SUFFIXES = ["jpg", "jpeg", "png", "gif", "webp"];
+
+    /** Uncompressed size limits (bytes): one image, the manifest, the whole import. */
+    protected const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+    protected const MAX_MANIFEST_SIZE = 5 * 1024 * 1024;
+    protected const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
+
+    /** Length of the title column (xtopbanner_lang.title). */
+    protected const TITLE_LENGTH = 255;
+
+    /** Uncompressed bytes of the images read so far by the current import. */
+    protected int $imported_bytes = 0;
 
     protected ilDBInterface $db;
     protected ilTree $tree;
@@ -52,14 +63,32 @@ class ilTopBannerTransfer
      * Container objects at and below $ref_id the current user may write to,
      * as [obj_id => ["ref_id" => ..., "type" => ...]]. The root comes first.
      */
-    protected function getWritableContainers(int $ref_id) : array
+    protected function getWritableContainers(int $ref_id, bool $only_with_banner = false) : array
     {
+        // only the container nodes are loaded (not every object of the subtree)
+        $nodes = $this->tree->getSubTree(
+            $this->tree->getNodeData($ref_id),
+            true,
+            array_values(array_unique(ilTopBannerData::CONTAINER_GUI_CLASSES))
+        );
+
+        // export: skip the (costly) access check of containers without banner
+        $with_banner = null;
+        if ($only_with_banner) {
+            $with_banner = [];
+            $res = $this->db->query("SELECT DISTINCT obj_id FROM " . self::TABLE);
+            while ($row = $this->db->fetchAssoc($res)) {
+                $with_banner[(int) $row["obj_id"]] = true;
+            }
+        }
+
         $containers = [];
-        foreach ($this->tree->getSubTree($this->tree->getNodeData($ref_id)) as $node) {
+        foreach ($nodes as $node) {
             $obj_id = (int) $node["obj_id"];
             $node_ref_id = (int) $node["child"];
             if (isset($containers[$obj_id])
                 || !in_array($node["type"], ilTopBannerData::CONTAINER_GUI_CLASSES, true)
+                || ($with_banner !== null && !isset($with_banner[$obj_id]))
                 || !$this->access->checkAccess("write", "", $node_ref_id)
             ) {
                 continue;
@@ -83,7 +112,7 @@ class ilTopBannerTransfer
         global $DIC;
         $storage = $DIC->resourceStorage();
 
-        $containers = $this->getWritableContainers($ref_id);
+        $containers = $this->getWritableContainers($ref_id, true);
         $root_obj_id = (int) ilObject::_lookupObjId($ref_id);
 
         $zip_path = ilFileUtils::ilTempnam() . ".zip";
@@ -178,7 +207,11 @@ class ilTopBannerTransfer
             throw new ilException("Invalid zip file.");
         }
 
-        $xml = $zip->getFromName(self::MANIFEST);
+        $manifest_stat = $zip->statName(self::MANIFEST);
+        $xml = ($manifest_stat !== false && $manifest_stat["size"] <= self::MAX_MANIFEST_SIZE)
+            ? $zip->getFromName(self::MANIFEST)
+            : false;
+        $this->imported_bytes = 0;
         $dom = new DOMDocument();
         if ($xml === false || !$dom->loadXML($xml, LIBXML_NONET)
             || $dom->documentElement->nodeName !== "TopBannerExport"
@@ -234,7 +267,7 @@ class ilTopBannerTransfer
         $data = ilTopBannerData::load($obj_id, $lang);
 
         $title = $language->getElementsByTagName("Title")->item(0);
-        $data["title"] = $title !== null ? $title->textContent : "";
+        $data["title"] = $title !== null ? mb_substr($title->textContent, 0, self::TITLE_LENGTH) : "";
         $alignment = $language->getAttribute("Alignment");
         $data["alignment"] = in_array($alignment, ilTopBannerData::ALIGNMENTS, true) ? $alignment : "left";
 
@@ -243,20 +276,24 @@ class ilTopBannerTransfer
             $images[$image->getAttribute("Field")] = $image;
         }
 
+        $old_file_ids = [];
         foreach (ilTopBannerData::FILE_FIELDS as $field) {
-            $old_file_id = (int) ($data[$field] ?? 0);
+            if (!empty($data[$field])) {
+                $old_file_ids[] = (int) $data[$field];
+            }
             $data[$field] = null;
 
             if (isset($images[$field])) {
                 $data[$field] = $this->createFile($zip, $images[$field]);
             }
-
-            if ($old_file_id > 0 && ilObject::_exists($old_file_id, false, "file")) {
-                (new ilObjFile($old_file_id, false))->delete();
-            }
         }
 
         ilTopBannerData::save($obj_id, $data, $lang);
+
+        // replaced files: deleted unless another row still uses them
+        foreach ($old_file_ids as $old_file_id) {
+            ilTopBannerData::deleteFileIfUnused($old_file_id);
+        }
     }
 
     /**
@@ -272,8 +309,16 @@ class ilTopBannerTransfer
             return null;
         }
 
+        $stat = $zip->statName($image->getAttribute("Path"));
+        if ($stat === false || $stat["size"] > self::MAX_IMAGE_SIZE
+            || $this->imported_bytes + $stat["size"] > self::MAX_TOTAL_SIZE
+        ) {
+            return null;
+        }
+        $this->imported_bytes += $stat["size"];
+
         $content = $zip->getFromName($image->getAttribute("Path"));
-        if ($content === false || $content === "") {
+        if ($content === false || !ilTopBannerData::isAllowedImageString($content)) {
             return null;
         }
 

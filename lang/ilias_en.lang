@@ -23,3 +23,8 @@ transfer_import_info#:#A zip file created by "Export banners". Banners are resto
 transfer_import_button#:#Import
 transfer_imported#:#%s banner(s) imported.
 transfer_skipped#:#%s banner(s) skipped: no matching object was found below this one.
+transfer_failed#:#The import failed: the file is invalid or too large.
+orphans_title#:#Orphaned banners
+orphans_info#:#Banners are removed automatically when their container is deleted. This button removes the banners (and their image files) of containers that no longer exist, for instance deleted while the plugin was inactive.
+orphans_button#:#Clean up orphaned banners
+orphans_cleaned#:#%s banner(s) and %s image file(s) removed.

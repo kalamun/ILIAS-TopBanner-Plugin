@@ -23,3 +23,8 @@ transfer_import_info#:#Un fichier zip créé via « Exporter les bannières ». 
 transfer_import_button#:#Importer
 transfer_imported#:#%s bannière(s) importée(s).
 transfer_skipped#:#%s bannière(s) ignorée(s) : aucun objet correspondant trouvé sous celui-ci.
+transfer_failed#:#L'import a échoué : le fichier est invalide ou trop volumineux.
+orphans_title#:#Bannières orphelines
+orphans_info#:#Les bannières sont supprimées automatiquement avec leur conteneur. Ce bouton supprime les bannières (et leurs fichiers image) des conteneurs qui n'existent plus, par exemple supprimés alors que le plugin était inactif.
+orphans_button#:#Nettoyer les bannières orphelines
+orphans_cleaned#:#%s bannière(s) et %s fichier(s) image supprimé(s).

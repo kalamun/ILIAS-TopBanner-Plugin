@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="xtopbanner">
+	<events>
+		<!-- delete / copy of a container: clean up (or copy) its banner and image files -->
+		<event type="listen" id="components/ILIAS/ILIASObject" />
+	</events>
+</plugin>
