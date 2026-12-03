@@ -426,7 +426,7 @@ class ilTopBannerUIHookGUI extends ilUIHookPluginGUI
                                 if (!empty($src)) {
                                     ?>
                                     <li class="splide__slide">
-                                        <img src="<?= htmlspecialchars($src, ENT_QUOTES, "UTF-8"); ?>" alt="" />
+                                        <img src="<?= htmlspecialchars($src, ENT_QUOTES, "UTF-8"); ?>" alt=""<?= $i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'; ?> />
                                     </li>
                                     <?php
                                 }
